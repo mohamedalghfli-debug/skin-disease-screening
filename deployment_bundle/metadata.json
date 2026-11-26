@@ -1,0 +1,85 @@
+{
+  "project": "Deep Learning-Powered Health Assistant",
+  "deployment_mode": "flat",
+  "image_size": [
+    320,
+    320
+  ],
+  "flat_model": {
+    "architecture": "InceptionV3",
+    "file": "models/flat_best.keras",
+    "classes": [
+      "burn_1st",
+      "burn_2nd",
+      "burn_3rd",
+      "dermatitis",
+      "eczema",
+      "ringworm"
+    ],
+    "pretty": [
+      "1st Degree Burn",
+      "2nd Degree Burn",
+      "3rd Degree Burn",
+      "Dermatitis",
+      "Eczema",
+      "Ringworm"
+    ],
+    "test_accuracy": 0.9654807285048708,
+    "macro_f1": 0.8543875996863372,
+    "temperature": 0.75,
+    "class_priors": [
+      2.3,
+      1.1,
+      0.4,
+      0.4,
+      0.4,
+      0.4
+    ]
+  },
+  "stage1": {
+    "architecture": "MobileNetV2",
+    "file": "models/stage1_binary.keras",
+    "classes": [
+      "burn",
+      "skin"
+    ],
+    "test_accuracy": 0.9993646759847522
+  },
+  "stage2_burn": {
+    "architecture": "InceptionV3",
+    "file": "models/stage2_burn.keras",
+    "classes": [
+      "burn_1st",
+      "burn_2nd",
+      "burn_3rd"
+    ],
+    "pretty": [
+      "1st Degree Burn",
+      "2nd Degree Burn",
+      "3rd Degree Burn"
+    ],
+    "test_accuracy": 0.9742333901192505
+  },
+  "stage2_skin": {
+    "architecture": "InceptionV3",
+    "file": "models/stage2_skin.keras",
+    "classes": [
+      "dermatitis",
+      "eczema",
+      "ringworm"
+    ],
+    "pretty": [
+      "Dermatitis",
+      "Eczema",
+      "Ringworm"
+    ],
+    "test_accuracy": 0.6153846153846154
+  },
+  "input_size": [
+    320,
+    320
+  ],
+  "prior_adjusted_macro_f1": 0.8543578856101646,
+  "pipeline_test_accuracy": 0.9716221939855993,
+  "pipeline_macro_f1": 0.7689434552054002
+}

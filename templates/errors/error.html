@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="container error-state">
+  <span class="card-icon">{{ ui.icon('search' if error.status == 404 else 'alert', 30) }}</span>
+  <p class="eyebrow">Error {{ error.status }}</p>
+  <h1 data-error-title>{{ error.title }}</h1>
+  <p class="lead" data-error-message>{{ error.message }}</p>
+  {% if detail %}<p class="fine-print" data-error-detail>{{ detail }}</p>{% endif %}
+  {% if error.suitability %}<span hidden data-suitability="{{ error.suitability }}" data-error-heading="{{ error.title }}"></span>{% endif %}
+  <div class="btn-row">
+    {% if error.retry %}<a class="btn btn-primary" href="{{ url_for('screening.screening') }}">{{ ui.icon('upload', 18) }}Back to Screening</a>{% endif %}
+    <a class="btn{{ '' if error.retry else ' btn-primary' }}" href="{{ url_for('main.home') }}">Go to Home</a>
+  </div>
+</section>
+{% endblock %}

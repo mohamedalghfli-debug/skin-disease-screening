@@ -1,0 +1,10 @@
+,precision,recall,f1-score,support
+1st Degree Burn,0.9788,0.9623,0.9705,2202.0
+2nd Degree Burn,0.9533,0.9621,0.9577,1741.0
+3rd Degree Burn,0.9625,0.988,0.9751,753.0
+Dermatitis,0.6667,1.0,0.8,6.0
+Eczema,0.75,0.375,0.5,8.0
+Ringworm,0.8571,1.0,0.9231,12.0
+accuracy,0.9655,0.9655,0.9655,0.9655
+macro avg,0.8614,0.8812,0.8544,4722.0
+weighted avg,0.9657,0.9655,0.9654,4722.0

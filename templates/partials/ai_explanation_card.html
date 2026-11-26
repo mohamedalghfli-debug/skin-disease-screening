@@ -1,0 +1,34 @@
+{# AI explanation card. Needs: record, explanation_fields, explanation_intro, explanation_note. #}
+{% import 'macros.html' as ui %}
+<section class="card ai-explain section" data-reveal id="ai-explain" aria-labelledby="ai-explain-title"
+         data-endpoint="{{ url_for('ai.explain_result') }}" data-request-id="{{ record.request_id }}"
+         data-fields='{{ explanation_fields | tojson }}'{% if record.explanation %} data-loaded{% endif %}>
+  <div class="ai-explain-head">
+    <span class="card-icon">{{ ui.icon('info', 22) }}</span>
+    <div>
+      <p class="eyebrow">AI Explanation</p>
+      <h2 id="ai-explain-title">Understand Your Screening Result</h2>
+      <p>{{ explanation_intro }}</p>
+    </div>
+  </div>
+  <div class="btn-row" data-explain-controls{% if not record.explanation %} hidden{% endif %}>
+    <button type="button" class="btn" data-explain aria-controls="ai-explain-body"
+            aria-expanded="{{ 'true' if record.explanation else 'false' }}">
+      <span data-label>{{ 'Hide Explanation' if record.explanation else 'Show Explanation' }}</span>
+    </button>
+  </div>
+  <div class="ai-explain-status" role="status" aria-live="polite"{% if record.explanation %} hidden{% endif %}>
+    <span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span><span data-status-text>Preparing your explanation&hellip;</span>
+  </div>
+  <div class="notice notice-error ai-explain-error" role="alert" hidden>
+    {{ ui.icon('alert', 20) }}<div><p data-error-text></p><button type="button" class="btn btn-sm" data-explain-retry>{{ ui.icon('refresh', 16) }}Try again</button></div>
+  </div>
+  <div class="ai-explain-body" id="ai-explain-body"{% if not record.explanation %} hidden{% endif %}>
+    <dl class="ai-explain-list">
+      {% for key, label in explanation_fields if record.explanation and record.explanation.get(key) %}
+      <div><dt>{{ label }}</dt><dd>{{ record.explanation[key] }}</dd></div>
+      {% endfor %}
+    </dl>
+    <p class="ai-explain-foot">{{ ui.icon('info', 15) }}<span>{{ explanation_note }}</span></p>
+  </div>
+</section>

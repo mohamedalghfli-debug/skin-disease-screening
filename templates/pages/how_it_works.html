@@ -1,0 +1,135 @@
+{% extends 'base.html' %}
+{% block content %}
+{% set size = runtime.input_size | join(' &times; ' | safe) %}
+{{ ui.page_header('System architecture & pipeline', 'How It Works',
+   'The path an image takes from upload to a saved screening report, for both integrated classification strategies.') }}
+
+{% macro common_head(d) %}
+<li class="flow-step" style="--d: {{ d }}">
+  <span class="flow-marker">{{ ui.icon('upload', 22) }}</span>
+  <div class="flow-body"><h3>Image</h3><p>A {{ allowed_extensions | map('upper') | join(', ') }} image of up to {{ (max_image_bytes / 1048576) | round | int }} MB is uploaded and held in memory only.</p></div>
+</li>
+<li class="flow-step" style="--d: {{ d + 1 }}">
+  <span class="flow-marker">{{ ui.icon('shield', 22) }}</span>
+  <div class="flow-body"><h3>Validation</h3><p>The server checks size and extension, identifies the real format, verifies the file structure with Pillow and rejects corrupted or oversized images.</p></div>
+</li>
+<li class="flow-step" style="--d: {{ d + 2 }}">
+  <span class="flow-marker">{{ ui.icon('focus', 22) }}</span>
+  <div class="flow-body"><h3>Preparation</h3><p>EXIF orientation is corrected, the image is converted to RGB and resized{% if runtime.input_size %} to {{ size }} px{% endif %} with bilinear interpolation, as in training. Pixel values stay in the 0&ndash;255 range because each saved model applies its own architecture-specific preprocessing internally.</p></div>
+</li>
+{% endmacro %}
+
+{% macro result_step(d) %}
+<li class="flow-step" style="--d: {{ d }}">
+  <span class="flow-marker">{{ ui.icon('file', 22) }}</span>
+  <div class="flow-body"><h3>Result</h3><p>The predicted class and model confidence are shown, the screening metadata is saved to the SQLite log, and a PDF report can be generated on demand.</p></div>
+</li>
+{% endmacro %}
+
+<div class="page-body">
+  <div class="container">
+    <div class="grid split">
+      <section class="card stage-in" style="--d:0">
+        <div class="card-title-row"><h2 style="font-size:1.375rem">Screening pipeline</h2></div>
+        {% if strategies %}
+        <div class="mode-tabs" role="tablist" aria-label="Classification strategy" data-tabs>
+          {% for s in strategies %}
+          <button type="button" role="tab" id="tab-{{ s.mode }}" aria-controls="panel-{{ s.mode }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}">
+            {{ s.label }} <span class="pill {{ 'pill-success' if s.role == 'active' else 'pill-cyan' }}">{{ 'Active' if s.role == 'active' else 'Available' }}</span>
+          </button>
+          {% endfor %}
+        </div>
+        {% for s in strategies %}
+        <div class="mode-panel" role="tabpanel" id="panel-{{ s.mode }}" aria-labelledby="tab-{{ s.mode }}"{% if not loop.first %} hidden{% endif %}>
+          <ol class="flow">
+            {{ common_head(0) }}
+            {% if s.mode == 'flat' %}
+              {% set m = s.models[0] %}
+              <li class="flow-step is-model" style="--d:3">
+                <span class="flow-marker">{{ ui.icon('cpu', 22) }}</span>
+                <div class="flow-body"><h3>Selected Model <span class="pill pill-blue">{{ m.architecture }}</span></h3>
+                  <p>A single trained {{ m.architecture }} network processes the prepared image.</p></div>
+              </li>
+              <li class="flow-step is-model" style="--d:4">
+                <span class="flow-marker">{{ ui.icon('layers', 22) }}</span>
+                <div class="flow-body"><h3>{{ m.classes | length }}-Class Classification</h3>
+                  <p>One score per class: {{ m.labels | join(', ') }}. The highest-scoring class becomes the predicted class.</p></div>
+              </li>
+            {% else %}
+              {% set s1 = s.models[0] %}
+              <li class="flow-step is-model" style="--d:3">
+                <span class="flow-marker">{{ ui.icon('git-branch', 22) }}</span>
+                <div class="flow-body"><h3>Stage 1 <span class="pill pill-blue">{{ s1.architecture }}</span></h3>
+                  <p>The router decides between {{ s1.labels | join(' and ') }}.</p></div>
+              </li>
+              <li class="flow-step is-model" style="--d:4">
+                <span class="flow-marker">{{ ui.icon('route', 22) }}</span>
+                <div class="flow-body"><h3>Conditional routing &rarr; Specialist Stage 2</h3>
+                  <p>Only the specialist chosen by Stage 1 runs and assigns the final class.</p>
+                  <div class="flow-branch">
+                    {% for m in s.models[1:] %}
+                    <div><strong>{{ m.role_label }} &middot; {{ m.architecture }}</strong>{{ m.labels | join(', ') }}</div>
+                    {% endfor %}
+                  </div></div>
+              </li>
+            {% endif %}
+            {{ result_step(5) }}
+          </ol>
+          <p class="source">{% if s.role == 'active' %}Active strategy: the default for every screening, read from <code>deployment_mode</code> in the deployment metadata.{% else %}Integrated alternative: fully loaded and selectable on the screening page.{% endif %}{% if s.status != 'ready' %} Currently unavailable: its models could not be loaded.{% endif %}</p>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="notice notice-warning">{{ ui.icon('alert', 20) }}<div><p>The deployment metadata or models could not be loaded, so no classification runs.</p></div></div>
+        {% endif %}
+      </section>
+
+      <aside class="grid">
+        <section class="card card-hover" data-reveal>
+          <span class="card-icon">{{ ui.icon('database', 22) }}</span>
+          <h3>What is saved</h3>
+          <p>Timestamp, strategy, predicted class, model confidence, stage results where applicable, processing time, image dimensions and format, and a SHA-256 fingerprint of the uploaded bytes.</p>
+        </section>
+        <section class="card card-hover" data-reveal style="--d:1">
+          <span class="card-icon">{{ ui.icon('lock', 22) }}</span>
+          <h3>What is not saved</h3>
+          <p>The image itself, thumbnails, base64 data and filenames are never written to disk or the database. A preview is kept in server memory for about {{ image_cache_minutes }} minutes, then discarded.</p>
+        </section>
+        <section class="card card-hover" data-reveal style="--d:2">
+          <span class="card-icon">{{ ui.icon('activity', 22) }}</span>
+          <h3>Decision rule</h3>
+          <p>The predicted class is the highest softmax output, in the class order defined by the deployment metadata, exactly as in the research notebook. No extra thresholds, calibration or class re-weighting are applied.</p>
+        </section>
+      </aside>
+    </div>
+
+    <section class="section">
+      <div class="section-head" data-reveal>
+        <div>
+          <p class="eyebrow">Inference strategies</p>
+          <h2>One active default, both fully integrated</h2>
+          <p>All models are loaded and validated at startup. The deployment bundle chooses the default; the other strategy can be selected for any screening.</p>
+        </div>
+        <a class="link-arrow" href="{{ url_for('main.model') }}">Why this default {{ ui.icon('arrow-right', 16) }}</a>
+      </div>
+      <div class="grid grid-2">
+        {% for s in strategies %}
+        <article class="card card-hover strategy-card{{ ' is-active' if s.role == 'active' }}" data-reveal style="--d: {{ loop.index0 }}">
+          <div class="card-title-row" style="margin:0">
+            {% if s.role == 'active' %}<span class="pill pill-success"><span class="dot"></span>Active Strategy</span>
+            {% else %}<span class="pill pill-cyan"><span class="dot"></span>Integrated / Available</span>{% endif %}
+          </div>
+          <h3>{{ s.label }}</h3>
+          <ul class="arch-chain">
+            {% if s.mode == 'flat' %}
+              <li>Image</li><li class="sep">{{ ui.icon('arrow-right', 14) }}</li><li>{{ s.models[0].architecture }}</li><li class="sep">{{ ui.icon('arrow-right', 14) }}</li><li>{{ s.models[0].classes | length }} classes</li>
+            {% else %}
+              <li>Image</li><li class="sep">{{ ui.icon('arrow-right', 14) }}</li><li>{{ s.models[0].architecture }}: {{ s.models[0].labels | join(' / ') }}</li><li class="sep">{{ ui.icon('arrow-right', 14) }}</li><li>{{ s.models[1:] | map(attribute='architecture') | unique | join(' / ') }} specialist</li>
+            {% endif %}
+          </ul>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

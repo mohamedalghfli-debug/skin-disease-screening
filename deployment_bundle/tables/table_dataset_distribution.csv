@@ -1,0 +1,8 @@
+class,train,valid,test,total
+burn_1st,10272,2201,2202,14675
+burn_2nd,8122,1740,1741,11603
+burn_3rd,3511,753,753,5017
+dermatitis,27,6,6,39
+eczema,36,8,8,52
+ringworm,53,11,12,76
+TOTAL,22021,4719,4722,31462

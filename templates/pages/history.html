@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{# Optional AI image suitability outcomes (the trained model did not run for these attempts). #}
+{% set suitability_labels = {'irrelevant': 'Image Rejected', 'poor_quality': 'Image Quality Issue',
+                             'uncertain': 'Suitability Inconclusive', 'no_clear_screening_target': 'No Condition Identified',
+                             'unavailable': 'Image Check Unavailable'} %}
+{% block content %}
+{{ ui.page_header('Screening log', 'Screening History',
+   'Completed screenings and failed attempts saved in the local SQLite log. Images are never part of these records.') }}
+
+<div class="page-body">
+  <div class="container">
+    <form class="card filters stage-in" method="get" action="{{ url_for('screening.history') }}" data-history-nav>
+      <label class="field">Status
+        <select name="status">
+          <option value="">All statuses</option>
+          <option value="success"{{ ' selected' if filters.status == 'success' }}>Success</option>
+          <option value="error"{{ ' selected' if filters.status == 'error' }}>Error</option>
+        </select>
+      </label>
+      <label class="field">Strategy
+        <select name="deployment_mode">
+          <option value="">All strategies</option>
+          {% for s in runtime.strategies %}<option value="{{ s.mode }}"{{ ' selected' if filters.deployment_mode == s.mode }}>{{ s.mode | mode_label }}{{ ' (active)' if s.role == 'active' }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="field">Predicted class
+        <select name="final_class">
+          <option value="">All classes</option>
+          {% for key, label in labels.items() %}<option value="{{ key }}"{{ ' selected' if filters.final_class == key }}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="field">Date (UTC)
+        <input type="date" name="date" value="{{ filters.date }}">
+      </label>
+      <div class="filter-actions">
+        <button class="btn btn-primary" type="submit">{{ ui.icon('search', 16) }}Apply</button>
+        <a class="btn" href="{{ url_for('screening.history') }}" data-history-nav>Reset</a>
+      </div>
+    </form>
+
+    <div class="history-results stage-in" style="--d:1">
+      <div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      {% if records %}
+      <div class="table-wrap history-wrap">
+        <table class="history-table">
+          <thead>
+            <tr><th>Request ID</th><th>Date / time</th><th>Strategy</th><th>Predicted class</th><th class="num">Confidence</th><th class="num">Latency</th><th>Status</th><th class="num">Actions</th></tr>
+          </thead>
+          <tbody>
+            {% for r in records %}
+            <tr>
+              <td data-label="Request ID"><code title="{{ r.request_id }}">{{ r.request_id[:8] }}</code></td>
+              <td data-label="Date / time">{{ r.created_at | timestamp }}</td>
+              <td data-label="Strategy">{{ r.deployment_mode | mode_label if r.deployment_mode else '&ndash;' | safe }}</td>
+              <td data-label="Predicted class">{% if r.result %}<strong>{{ r.result.final.display_class }}</strong>{% elif r.ai_check_status == 'no_clear_screening_target' %}<span class="muted">Normal skin</span>{% else %}<span class="muted">{{ (r.error_code or 'error') | replace('_', ' ') | capitalize }}</span>{% endif %}</td>
+              <td class="num" data-label="Confidence">{{ r.final_confidence | pct if r.final_confidence is not none else '&ndash;' | safe }}</td>
+              <td class="num" data-label="Latency">{{ ('%.0f ms' | format(r.latency_ms)) if r.latency_ms is not none else '&ndash;' | safe }}</td>
+              <td data-label="Status">{% if r.status == 'success' %}<span class="pill pill-success"><span class="dot"></span>Success</span>{% elif r.ai_check_status == 'no_clear_screening_target' %}<span class="pill pill-success"><span class="dot"></span>Skin Appears Normal</span>{% elif r.ai_check_status in suitability_labels %}<span class="pill pill-warning"><span class="dot"></span>{{ suitability_labels[r.ai_check_status] }}</span>{% else %}<span class="pill pill-error"><span class="dot"></span>Error</span>{% endif %}</td>
+              <td class="row-actions">
+                <a class="btn btn-sm" href="{{ url_for('screening.result', request_id=r.request_id) }}">View</a>
+                {% if r.status == 'success' %}
+                <a class="btn btn-sm" data-pdf data-filename="screening_report_{{ r.request_id }}.pdf" href="{{ url_for('screening.pdf', request_id=r.request_id) }}" aria-label="Download PDF report for {{ r.request_id[:8] }}">{{ ui.icon('download', 15, 'icon-drop') }}<span data-label>PDF</span></a>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p id="download-status" class="download-status" aria-live="polite"></p>
+      <nav class="pagination" aria-label="History pages">
+        <span>{{ count }} record{{ '' if count == 1 else 's' }} &middot; Page {{ page_number }} of {{ pages }}</span>
+        <div class="btn-row">
+          {% if page_number > 1 %}<a class="btn btn-sm" data-history-nav href="{{ url_for('screening.history', page=page_number - 1, **filters) }}">Previous</a>{% endif %}
+          {% if page_number < pages %}<a class="btn btn-sm" data-history-nav href="{{ url_for('screening.history', page=page_number + 1, **filters) }}">Next</a>{% endif %}
+        </div>
+      </nav>
+      {% else %}
+      <section class="card empty-state">
+        <span class="card-icon">{{ ui.icon('history', 22) }}</span>
+        {% if filters.status or filters.final_class or filters.date or filters.deployment_mode %}
+          <h2>No matching records.</h2>
+          <p>No screening records match these filters.</p>
+          <a class="btn" href="{{ url_for('screening.history') }}" data-history-nav>Clear filters</a>
+        {% else %}
+          <h2>No screening records yet.</h2>
+          <p>Completed screenings and failed attempts will appear here automatically.</p>
+          <a class="btn btn-primary" href="{{ url_for('screening.screening') }}">Start Screening {{ ui.icon('arrow-right', 16, 'icon-nudge') }}</a>
+        {% endif %}
+      </section>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

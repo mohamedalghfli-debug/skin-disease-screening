@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block content %}
+{# Short, general educational descriptions keyed by internal class name. No treatment advice. #}
+{% set descriptions = {
+  'burn_1st': 'Involves only the outer layer of the skin (epidermis). Commonly associated with redness, dryness and pain, without blisters.',
+  'burn_2nd': 'Extends below the outer layer into part of the dermis. Commonly associated with blistering, swelling and a moist, reddened appearance.',
+  'burn_3rd': 'Extends through the full thickness of the skin. The area may look white, brown, leathery or charred, and sensation can be reduced.',
+  'dermatitis': 'A general term for inflammation of the skin. It often appears as redness, irritation or itching and has many possible causes, such as contact with irritants or allergens.',
+  'eczema': 'A common, often long-lasting inflammatory skin condition associated with dry, itchy and inflamed patches that can flare and settle over time.',
+  'ringworm': 'A fungal skin infection (tinea), not caused by a worm. It often appears as a ring-shaped, scaly patch with a clearer centre.',
+} %}
+{{ ui.page_header('Model scope', 'Supported Conditions',
+   'The classes the deployed model can assign. Descriptions are general and educational. Visual features of these conditions can overlap and vary between people.') }}
+
+<div class="page-body">
+  <div class="container">
+    {% for group in runtime.groups %}
+    <section class="section">
+      <div class="group-title" data-reveal>{{ ui.icon('flame' if group.key == 'burn' else 'layers', 26) }}<h2>{{ group.title }}</h2></div>
+      <div class="grid grid-3">
+        {% for c in group.classes %}
+        <article class="card card-hover condition-card" data-reveal style="--d: {{ loop.index0 }}">
+          <span class="card-icon">{{ ui.icon('flame' if group.key == 'burn' else 'layers', 22) }}</span>
+          <h3>{{ c.label }}</h3>
+          <p>{{ descriptions.get(c.internal, 'A supported visual classification label in the current deployment.') }}</p>
+          <code>Model label: {{ c.internal }}</code>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% else %}
+    <div class="notice notice-warning">{{ ui.icon('alert', 20) }}<div><p>The supported classes could not be read from the deployment metadata.</p></div></div>
+    {% endfor %}
+
+    <aside class="notice section" data-reveal>
+      {{ ui.icon('info', 20) }}
+      <div><h3>Educational only</h3>
+        <p>These descriptions do not diagnose a condition or replace an assessment by a qualified healthcare professional, and this application provides no treatment advice.</p></div>
+    </aside>
+  </div>
+</div>
+{% endblock %}

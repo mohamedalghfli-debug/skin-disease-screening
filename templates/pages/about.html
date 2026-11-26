@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block content %}
+{{ ui.page_header('About, safety & limitations', 'About This Project', project_title ~ '.') }}
+
+<div class="page-body">
+  <div class="container">
+    <div class="grid split">
+      <section class="card readable stage-in">
+        <span class="card-icon">{{ ui.icon('activity', 22) }}</span>
+        <h2>Project purpose</h2>
+        <p>{{ app_name }} is a senior research project exploring how deep learning can support rapid visual screening of burns and selected skin conditions from a single photograph.</p>
+        <p>The application serves trained models exported from the project's research notebook. It classifies an image into one of {{ runtime.supported_classes | length }} supported classes{% if runtime.labels %} ({{ runtime.labels | join(', ') }}){% endif %} and reports the model's confidence, together with a saved record and a downloadable report. Two inference strategies are integrated: a flat classifier and a two-stage router with burn and skin specialists. The deployment bundle selects the active default{% if runtime.deployment_mode %} ({{ runtime.deployment_mode | mode_label | lower }}){% endif %}.</p>
+        <p style="margin-bottom:0">It is intended for research, education and preliminary screening. It is <strong>not</strong> a medical device and does not provide diagnoses or treatment advice.</p>
+      </section>
+      <aside class="notice notice-warning stage-in" style="align-self:start; --d:1">
+        {{ ui.icon('alert', 20) }}
+        <div><h3>Not a confirmed diagnosis</h3><p>{{ disclaimer }}</p></div>
+      </aside>
+    </div>
+
+    <section class="section">
+      <div class="section-head" data-reveal><div><p class="eyebrow">Privacy</p><h2>What happens to your image</h2></div></div>
+      <div class="grid grid-2">
+        <article class="card card-hover" data-reveal>
+          <h3>Never stored</h3>
+          <ul class="check-list is-no">
+            <li>{{ ui.icon('x', 18) }}The uploaded image, on disk or in the database</li>
+            <li>{{ ui.icon('x', 18) }}Thumbnails or base64 copies of the image</li>
+            <li>{{ ui.icon('x', 18) }}The original filename or any file path</li>
+            <li>{{ ui.icon('x', 18) }}Personal or account information (there are no accounts)</li>
+          </ul>
+        </article>
+        <article class="card card-hover" data-reveal>
+          <h3>Saved in the screening log</h3>
+          <ul class="check-list is-ok">
+            <li>{{ ui.icon('check', 18) }}Request ID and UTC timestamp</li>
+            <li>{{ ui.icon('check', 18) }}Deployment mode, model architecture, predicted class and model confidence</li>
+            <li>{{ ui.icon('check', 18) }}Image dimensions, format, file size and processing time</li>
+            <li>{{ ui.icon('check', 18) }}A SHA-256 fingerprint of the uploaded bytes, for traceability without the image</li>
+          </ul>
+        </article>
+      </div>
+      {% if ai_features.vision or ai_features.explanations or ai_features.chat %}
+      <p class="source">Optional AI features use an external AI service. Each uploaded image is sent to it once, automatically, to check that it is a suitable photograph before screening; it is not stored by this application. The result explanation and the educational assistant send only the saved result details and your questions, never the image. Questions are kept briefly in server memory and are not saved in screening records.</p>
+      {% endif %}
+      <p class="source">The image is decoded and classified in server memory. A downscaled preview stays in memory for about {{ image_cache_minutes }} minutes so the result page and PDF can show it, and is then discarded. PDF reports are generated on demand and not stored.</p>
+    </section>
+
+    <section class="section">
+      <div class="section-head" data-reveal><div><p class="eyebrow">Limitations</p><h2>Known limitations</h2></div></div>
+      <div class="card" data-reveal>
+        <ul class="check-list is-warn">
+          <li>{{ ui.icon('alert', 18) }}<span>The model supports only {{ runtime.supported_classes | length }} classes. Conditions outside these classes, or healthy skin, can be forced into a supported class.</span></li>
+          <li>{{ ui.icon('alert', 18) }}<span>Image quality, focus and resolution can change the result.</span></li>
+          <li>{{ ui.icon('alert', 18) }}<span>Lighting conditions and colour casts can change the result.</span></li>
+          <li>{{ ui.icon('alert', 18) }}<span>Camera angle, distance and partial views can change the result.</span></li>
+          <li>{{ ui.icon('alert', 18) }}<span>Differences in skin tone, and between the training images and real-world photos (domain shift), can affect performance.</span></li>
+          <li>{{ ui.icon('alert', 18) }}<span>The training data is heavily imbalanced: skin-condition classes have far fewer images than burn classes, so their results are less reliable. See <a href="{{ url_for('main.model') }}">Model &amp; Evaluation</a>.</span></li>
+          <li>{{ ui.icon('alert', 18) }}<span>Model confidence is a classification score, not the probability that a condition is present.</span></li>
+          <li>{{ ui.icon('alert', 18) }}<span>The reported metrics come from a research test set. The system has not been clinically validated.</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section">
+      <article class="card card-hover" data-reveal>
+        <span class="card-icon">{{ ui.icon('shield', 22) }}</span>
+        <h3>Safe use</h3>
+        <p>Use results only as a preliminary, educational indication. Seek assessment from a qualified healthcare professional for any concern about a burn or skin condition, and seek urgent care for severe, large or worsening injuries.</p>
+      </article>
+    </section>
+  </div>
+</div>
+{% endblock %}

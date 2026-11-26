@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+{% block content %}
+{% set active = strategies | selectattr('role', 'equalto', 'active') | first %}
+<section class="hero">
+  <div class="hero-bg" aria-hidden="true">
+    <span class="blob blob-1"></span><span class="blob blob-2"></span><span class="grid-glow"></span>
+    {% for left, bottom, delay in [(8, 12, 0), (22, 30, 3.5), (38, 6, 7), (54, 22, 1.8), (66, 10, 5.2), (82, 26, 9), (92, 14, 2.6)] %}
+    <span class="particle" style="left: {{ left }}%; bottom: {{ bottom }}%; animation-delay: {{ delay }}s"></span>
+    {% endfor %}
+  </div>
+
+  <div class="container hero-grid">
+    <div>
+      {% if active %}
+      <span class="hero-chip stage-in" style="--d:0"><span class="pill pill-success pill-live"><span class="dot"></span>{{ 'Ready' if active.status == 'ready' else active.status | replace('_', ' ') | title }}</span>Active strategy: {{ active.label }} &middot; {{ active.architecture }}</span>
+      {% endif %}
+      <h1 class="stage-in" style="--d:1">AI Visual <span class="accent">Screening Assistant</span></h1>
+      <p class="lead stage-in" style="--d:2">Upload a photo of a burn or skin condition. Trained deep learning models classify it into one of {{ runtime.supported_classes | length or 'its' }} supported classes and return the model's confidence, with a saved screening report you can download as a PDF.</p>
+      <div class="btn-row stage-in" style="--d:3">
+        <a class="btn btn-primary btn-lg" href="{{ url_for('screening.screening') }}">Start Screening {{ ui.icon('arrow-right', 18, 'icon-nudge') }}</a>
+        <a class="btn btn-lg" href="{{ url_for('main.how_it_works') }}">How It Works</a>
+      </div>
+      {% if active %}
+      <ul class="hero-facts stage-in" style="--d:4">
+        {% if active.accuracy is not none %}<li><strong>{{ ui.count_pct(active.accuracy) }}</strong>Test accuracy</li>{% endif %}
+        {% if active.macro_f1 is not none %}<li><strong>{{ ui.count_pct(active.macro_f1) }}</strong>Macro F1</li>{% endif %}
+        <li><strong>{{ runtime.input_size | join('&times;' | safe) }}</strong>Model input</li>
+        <li><strong>{{ strategies | length }}</strong>Integrated strategies</li>
+      </ul>
+      {% endif %}
+      <p class="fine-print stage-in" style="--d:5">Metrics are research test-set results from the deployment bundle. Research and preliminary visual screening only, not a confirmed medical diagnosis.</p>
+    </div>
+
+    {# Illustrative scanner: a visual representation of the technology, not a live analysis. #}
+    <figure class="scanner stage-in" style="--d:2; margin:0" data-scanner-demo
+            data-states='["Input Ready", "Image Validation", "Feature Analysis", "Model Classification", "Screening Result"]'
+            aria-label="Illustrative animation of AI image analysis">
+      <div class="scanner-top"><span class="live"><i></i>AI image analysis</span><span>Illustrative visualization</span></div>
+      <div class="scan-view">
+        <svg class="scene" viewBox="0 0 400 310" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <pattern id="scan-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="rgba(125,211,252,.08)" stroke-width="1"/></pattern>
+            <radialGradient id="tissue-a" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#3B82F6" stop-opacity=".55"/><stop offset=".55" stop-color="#1D4ED8" stop-opacity=".22"/><stop offset="1" stop-color="#0B2545" stop-opacity="0"/></radialGradient>
+            <radialGradient id="tissue-b" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#22D3EE" stop-opacity=".55"/><stop offset="1" stop-color="#06B6D4" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="400" height="310" fill="url(#scan-grid)"/>
+          <g class="tissue">
+            <path d="M118 158c4-48 52-86 104-80 46 5 80 40 76 86-4 50-54 82-106 76-46-5-78-36-74-82z" fill="url(#tissue-a)"/>
+            <ellipse cx="214" cy="150" rx="58" ry="44" fill="url(#tissue-b)" opacity=".7"/>
+            <path d="M150 150c18-30 70-44 102-18" fill="none" stroke="rgba(186,230,253,.25)" stroke-width="1.2"/>
+            <path d="M158 182c26 16 66 18 92-6" fill="none" stroke="rgba(186,230,253,.18)" stroke-width="1.2"/>
+          </g>
+          <rect class="roi" x="150" y="98" width="130" height="108" rx="10" fill="none" stroke="#22D3EE" stroke-width="1.6" opacity=".9"/>
+          <g stroke="rgba(34,211,238,.55)" stroke-width="1"><path d="M215 140v20M205 150h20"/></g>
+          <g class="links" stroke="rgba(125,211,252,.4)" stroke-width="1" fill="none">
+            <path class="link" d="M70 70L150 98M280 98L338 64M280 206L336 246M150 206L74 240"/>
+          </g>
+          {% for cx, cy, delay in [(70, 70, 0), (338, 64, 0.6), (336, 246, 1.2), (74, 240, 1.8), (215, 150, 0.9)] %}
+          <circle class="node-ring" cx="{{ cx }}" cy="{{ cy }}" r="5" fill="none" stroke="#22D3EE" stroke-width="1" style="animation-delay: {{ delay }}s"/>
+          <circle class="node" cx="{{ cx }}" cy="{{ cy }}" r="3.2" fill="#22D3EE" style="animation-delay: {{ delay }}s"/>
+          {% endfor %}
+        </svg>
+        <span class="scan-tag" style="left: 62%; top: 22%">ROI&nbsp;detected</span>
+        <span class="scan-tag t2" style="left: 10%; top: 72%">features&nbsp;&rarr;&nbsp;classifier</span>
+        <div class="scan-beam"></div>
+        {{ ui.scan_corners() }}
+      </div>
+      <svg class="scan-wave" viewBox="0 0 520 38" preserveAspectRatio="none" aria-hidden="true">
+        <path class="w2" d="M0 19 C40 19 50 8 80 8 S120 30 160 30 210 12 250 12 300 26 340 26 390 6 430 6 490 22 520 19"/>
+        <path class="w1" d="M0 20 C30 20 40 30 70 30 S110 6 150 6 200 28 240 28 290 10 330 10 380 32 420 32 470 14 520 20"/>
+      </svg>
+      <div class="scan-status" aria-live="off">
+        <span class="spinner-dot" aria-hidden="true"></span>
+        <div><div class="label">Pipeline stage</div><div class="value">Input Ready</div></div>
+      </div>
+      <div class="scan-steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="scanner-bottom">
+        <span class="flow-labels">Image input {{ ui.icon('arrow-right', 12) }} Analyzing {{ ui.icon('arrow-right', 12) }} Classification</span>
+        <span>{{ runtime.input_size | join('&times;' | safe) }} RGB</span>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<div class="page-body">
+  <div class="container">
+    <section class="section">
+      <div class="section-head" data-reveal>
+        <div>
+          <p class="eyebrow">How it works</p>
+          <h2>From image to screening report</h2>
+        </div>
+        <a class="link-arrow" href="{{ url_for('main.how_it_works') }}">See the full pipeline {{ ui.icon('arrow-right', 16) }}</a>
+      </div>
+      <div class="pipeline" data-reveal>
+        {% for icon_name, heading, copy in [
+          ('upload', 'Upload', 'A clear photo of the affected area, processed in memory only.'),
+          ('shield', 'Analyze', 'Validation, orientation correction, RGB conversion and resizing.'),
+          ('cpu', 'Classify', 'The selected strategy\'s trained models assign the most likely class.'),
+          ('file', 'Report', 'Model confidence, saved history and a downloadable PDF.'),
+        ] %}
+        <div class="pipe-step" style="--i: {{ loop.index0 }}">
+          <span class="pipe-node">{{ ui.icon(icon_name, 24) }}</span>
+          {% if not loop.last %}<span class="pipe-line" style="--i: {{ loop.index0 }}"></span>{% endif %}
+          <div><h3>{{ heading }}</h3><p>{{ copy }}</p></div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    {% if strategies %}
+    <section class="section">
+      <div class="section-head" data-reveal>
+        <div>
+          <p class="eyebrow">Inference strategies</p>
+          <h2>Two integrated classification pipelines</h2>
+          <p>Both run on the real trained models. The deployment bundle selects the active default; the other can be chosen on the screening page.</p>
+        </div>
+        <a class="link-arrow" href="{{ url_for('main.model') }}">Compare strategies {{ ui.icon('arrow-right', 16) }}</a>
+      </div>
+      <div class="deploy-strip">
+        {% for s in strategies %}
+        <article class="card card-hover strategy-card{{ ' is-active' if s.role == 'active' }}" data-reveal style="--d: {{ loop.index0 }}">
+          <div class="card-title-row" style="margin:0">
+            {% if s.role == 'active' %}<span class="pill pill-success"><span class="dot"></span>Active Strategy</span>
+            {% else %}<span class="pill pill-cyan"><span class="dot"></span>Integrated / Available</span>{% endif %}
+            {% if s.status != 'ready' %}<span class="pill pill-warning">{{ s.status | replace('_', ' ') | title }}</span>{% endif %}
+          </div>
+          <h3>{{ s.label }}</h3>
+          <p>{% if s.mode == 'flat' %}One network classifies every image directly into all supported classes.{% else %}A router decides burn or skin condition, then the matching specialist assigns the final class.{% endif %}</p>
+          <ul class="arch-chain">
+            {% for m in s.models %}<li>{{ m.architecture }}</li>{% if not loop.last %}<li class="sep">{{ ui.icon('arrow-right', 14) }}</li>{% endif %}{% endfor %}
+          </ul>
+          {% if s.accuracy is not none or s.macro_f1 is not none %}
+          <dl class="stats" style="margin-top:8px">
+            {% if s.accuracy is not none %}<div><dt>Test accuracy</dt><dd>{{ ui.count_pct(s.accuracy) }}</dd></div>{% endif %}
+            {% if s.macro_f1 is not none %}<div><dt>Macro F1</dt><dd>{{ ui.count_pct(s.macro_f1) }}</dd></div>{% endif %}
+          </dl>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if runtime.groups %}
+    <section class="section">
+      <div class="section-head" data-reveal>
+        <div>
+          <p class="eyebrow">Defined scope</p>
+          <h2>Supported classes</h2>
+          <p>The models can only choose among these classes. They cannot recognise or rule out other conditions.</p>
+        </div>
+        <a class="link-arrow" href="{{ url_for('main.conditions') }}">About the conditions {{ ui.icon('arrow-right', 16) }}</a>
+      </div>
+      <div class="class-groups">
+        {% for group in runtime.groups %}
+        <article class="card card-hover class-group" data-reveal style="--d: {{ loop.index0 }}">
+          <h3>{{ ui.icon('flame' if group.key == 'burn' else 'layers', 20) }} {{ group.title }}</h3>
+          <ul class="chips">{% for c in group.classes %}<li>{{ c.label }}</li>{% endfor %}</ul>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="section privacy-band" data-reveal>
+      <div>
+        <p class="eyebrow">Privacy by design</p>
+        <h2>Your image is never stored.</h2>
+        <p>Uploads are decoded and classified in server memory. Only screening metadata is logged, so results and reports remain available without keeping the photo.</p>
+      </div>
+      <ul class="feature-list">
+        <li>{{ ui.icon('check-circle', 20) }}<span>No uploaded image, thumbnail or filename is written to disk or the database.</span></li>
+        <li>{{ ui.icon('check-circle', 20) }}<span>Screening logs keep the predicted class, model confidence, timing and an image fingerprint (SHA-256).</span></li>
+        <li>{{ ui.icon('check-circle', 20) }}<span>A preview is held in memory for about {{ image_cache_minutes }} minutes for the result page and PDF, then discarded.</span></li>
+      </ul>
+    </section>
+  </div>
+</div>
+{% endblock %}

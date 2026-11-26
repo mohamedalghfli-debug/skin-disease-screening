@@ -1,0 +1,50 @@
+{# Floating educational assistant. Answers are rendered as text only (never HTML) by ai_assistant.js. #}
+{% import 'macros.html' as ui %}
+{% set chat_record = record if (record is defined and record and record.status == 'success' and record.result) else none %}
+{% if chat_record %}
+  {% set suggestions = ['What does my confidence score mean?', 'Why was this category selected?',
+                        'What are the limitations of this screening result?', 'When should someone seek medical attention?',
+                        'What is the difference between eczema and dermatitis?'] %}
+{% else %}
+  {% set suggestions = ['How does the screening work?', 'What is the difference between flat and two-stage classification?',
+                        'What is the purpose of MobileNetV2?', 'What is the difference between eczema and dermatitis?',
+                        'Why might a prediction be uncertain?'] %}
+{% endif %}
+<div class="ai-chat" id="ai-chat" data-endpoint="{{ url_for('ai.chat') }}" data-history="{{ url_for('ai.chat_history') }}"
+     data-clear="{{ url_for('ai.chat_clear') }}" data-max-chars="{{ config.AI_CHAT_MAX_MESSAGE_CHARS }}"
+     {% if chat_record %}data-request-id="{{ chat_record.request_id }}"{% endif %}>
+  <button class="ai-chat-launcher" type="button" aria-expanded="false" aria-controls="ai-chat-panel" data-chat-open>
+    <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg>
+    <span>Ask AI Assistant</span>
+  </button>
+
+  <section class="ai-chat-panel" id="ai-chat-panel" role="dialog" aria-modal="false" aria-labelledby="ai-chat-title" hidden>
+    <header class="ai-chat-head">
+      <span class="ai-chat-avatar" aria-hidden="true">{{ ui.brand_mark(30) }}</span>
+      <div class="ai-chat-heading">
+        <h2 id="ai-chat-title">Educational Assistant</h2>
+        <p>{% if chat_record %}About screening <code>{{ chat_record.request_id[:8] }}</code> &middot; {{ chat_record.result.final.display_class }}{% else %}Results, conditions &amp; how the system works{% endif %}</p>
+      </div>
+      <button type="button" class="ai-chat-icon-btn" data-chat-clear aria-label="Clear chat" title="Clear chat">{{ ui.icon('trash', 17) }}</button>
+      <button type="button" class="ai-chat-icon-btn" data-chat-close aria-label="Close assistant" title="Close">{{ ui.icon('x', 18) }}</button>
+    </header>
+
+    <div class="ai-chat-log" role="log" aria-live="polite" aria-relevant="additions">
+      <div class="ai-msg ai-msg-assistant ai-msg-intro">
+        <p>{% if chat_record %}I can explain this saved result, what the model confidence means, and the limits of this screening.{% else %}I can explain the supported conditions, model confidence and how the screening pipeline works.{% endif %}</p>
+        <p>I give educational information only. I cannot diagnose, see your image, or recommend treatment.</p>
+      </div>
+    </div>
+
+    <div class="ai-chat-suggestions" aria-label="Suggested questions">
+      {% for q in suggestions %}<button type="button" class="ai-chip" data-chat-suggest>{{ q }}</button>{% endfor %}
+    </div>
+
+    <form class="ai-chat-form" novalidate>
+      <label class="visually-hidden-ai" for="ai-chat-input">Your question</label>
+      <textarea id="ai-chat-input" rows="1" maxlength="{{ config.AI_CHAT_MAX_MESSAGE_CHARS }}" placeholder="Ask a question&hellip;" autocomplete="off"></textarea>
+      <button type="submit" class="ai-chat-send" aria-label="Send question">{{ ui.icon('arrow-right', 18) }}</button>
+    </form>
+    <p class="ai-chat-note">{{ ui.icon('lock', 13) }}Educational only, not a diagnosis. Questions are sent to an external AI service and are not saved in screening records.</p>
+  </section>
+</div>

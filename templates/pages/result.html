@@ -1,0 +1,233 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="page-header">
+  <div class="container report-header">
+    <div>
+      <p class="eyebrow">Screening report</p>
+      {% set no_condition = not result and record.ai_check_status == 'no_clear_screening_target' %}
+      <h1>{{ 'Screening Report' if (result or no_condition) else 'Screening Not Completed' }}</h1>
+      <div class="report-meta">
+        <span>{{ ui.icon('clock', 16) }}{{ record.created_at | timestamp }}</span>
+        <span>{{ ui.icon('file', 16) }}Request <code>{{ record.request_id[:8] }}</code></span>
+      </div>
+    </div>
+    {% if result or no_condition %}<span class="pill pill-success stage-in" style="--d:1"><span class="dot"></span>Analysis Complete</span>
+    {% else %}<span class="pill pill-error"><span class="dot"></span>Not Completed</span>{% endif %}
+  </div>
+</section>
+
+<div class="page-body">
+  <div class="container">
+  {% if result %}
+    {% set two_stage = result.deployment_mode == 'two_stage' %}
+    {% set is_active = result.get('strategy_role', 'active') == 'active' %}
+
+    {# 1. image + result container #}
+    <section class="card card-dark result-hero stage-in" style="--d:0" aria-labelledby="final-class">
+      <div class="result-visual">
+        <div class="scan-view">
+          {% if has_image %}
+            <img src="{{ url_for('screening.result_image', request_id=record.request_id) }}" alt="The image submitted for this screening">
+            <div class="scan-beam"></div>
+          {% else %}
+            <div class="no-image">{{ ui.icon('lock', 28) }}<span>The image is no longer held in memory.<br>Uploaded images are never stored.</span></div>
+          {% endif %}
+          {{ ui.scan_corners() }}
+        </div>
+      </div>
+      <div class="result-main">
+        {# 2. strategy badges #}
+        <div class="badges stage-in" style="--d:2">
+          <span class="pill pill-cyan">{{ 'Two-Stage Classification' if two_stage else 'Direct ' ~ (result.class_probabilities | length) ~ '-Class Classification' }}</span>
+          <span class="pill pill-ghost">{{ 'Active Strategy' if is_active else 'Integrated Strategy' }}</span>
+          <span class="pill pill-ghost">{{ result.architecture }}</span>
+        </div>
+        {# 3. class #}
+        <p class="eyebrow stage-in" style="--d:3">{{ 'Final screening result' if two_stage else 'Predicted class' }}</p>
+        <h2 id="final-class" class="result-class stage-in" style="--d:3">{{ result.final.display_class }}</h2>
+        <p class="method stage-in" style="--d:3">{% if two_stage %}Routed by {{ result.stage1.architecture }} to the {{ result.stage1.display_class | lower }} specialist ({{ result.stage2.architecture }}).{% else %}Classified directly by {{ result.architecture }} across {{ result.class_probabilities | length }} classes.{% endif %}</p>
+        {# 4. confidence ring animates to the REAL returned confidence #}
+        <div class="ring-wrap stage-in" style="--d:4">
+          <div class="confidence-ring" style="--value: {{ '%.4f' | format(result.final.confidence) }}">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <defs><linearGradient id="ring-gradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22D3EE"/><stop offset="1" stop-color="#3B82F6"/></linearGradient></defs>
+              <circle class="track" cx="60" cy="60" r="52"/>
+              <circle class="value-arc" cx="60" cy="60" r="52" stroke="url(#ring-gradient)"/>
+            </svg>
+            <div class="ring-label"><strong>{{ ui.count_pct(result.final.confidence) }}</strong><span>Confidence</span></div>
+          </div>
+          <div class="ring-caption">
+            <h3>{{ 'Stage 2 model confidence' if two_stage else 'Model confidence' }}</h3>
+            <p>The model's classification score for this class{% if two_stage %}; stage confidences are never combined{% endif %}. It is not the probability that a condition is present.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {# Pipeline actually used for this screening #}
+    <section class="section" aria-label="Classification pipeline used">
+      <div class="section-head stage-in" style="--d:5"><div><p class="eyebrow">Pipeline used</p><h2>{{ 'Two-stage hierarchical classification' if two_stage else 'Direct classification' }}</h2></div></div>
+      <div class="flow-track">
+        {% if two_stage %}
+          <article class="flow-node stage-in" style="--d:5">
+            <p class="eyebrow">Stage 1 &middot; Router</p>
+            <h3>{{ result.stage1.display_class }}</h3>
+            <p>{{ result.stage1.architecture }}</p>
+            <div class="score"><span>Model confidence</span><strong>{{ ui.count_pct(result.stage1.confidence) }}</strong></div>
+            {{ ui.confidence_bar(result.stage1.confidence) }}
+          </article>
+          <div class="flow-connector" style="--d:6">{{ ui.icon('arrow-right', 18) }}</div>
+          <article class="flow-node is-route stage-in" style="--d:6">
+            <p class="eyebrow">Routing</p>
+            <h3>{{ result.stage1.display_class }} specialist</h3>
+            <p>Only the specialist selected by Stage 1 is run.</p>
+          </article>
+          <div class="flow-connector" style="--d:7">{{ ui.icon('arrow-right', 18) }}</div>
+          <article class="flow-node stage-in" style="--d:7">
+            <p class="eyebrow">Stage 2 &middot; Specialist</p>
+            <h3>{{ result.stage2.display_class }}</h3>
+            <p>{{ result.stage2.architecture }}</p>
+            <div class="score"><span>Model confidence</span><strong>{{ ui.count_pct(result.stage2.confidence) }}</strong></div>
+            {{ ui.confidence_bar(result.stage2.confidence) }}
+          </article>
+        {% else %}
+          <article class="flow-node stage-in" style="--d:5">
+            <p class="eyebrow">Input</p>
+            <h3>Image</h3>
+            <p>{{ record.input_width }} &times; {{ record.input_height }} px {{ record.input_format }} &rarr; {{ result.model_input_size | join(' &times; ' | safe) }} RGB</p>
+          </article>
+          <div class="flow-connector" style="--d:6">{{ ui.icon('arrow-right', 18) }}</div>
+          <article class="flow-node stage-in" style="--d:6">
+            <p class="eyebrow">Model</p>
+            <h3>{{ result.architecture }}</h3>
+            <p>Single trained network</p>
+          </article>
+          <div class="flow-connector" style="--d:7">{{ ui.icon('arrow-right', 18) }}</div>
+          <article class="flow-node stage-in" style="--d:7">
+            <p class="eyebrow">Classification</p>
+            <h3>{{ result.class_probabilities | length }}-Class Classification</h3>
+            <p>Highest softmax score selected</p>
+          </article>
+        {% endif %}
+        <div class="flow-connector" style="--d:8">{{ ui.icon('arrow-right', 18) }}</div>
+        <article class="flow-node is-final stage-in" style="--d:8">
+          <p class="eyebrow">Final result</p>
+          <h3>{{ result.final.display_class }}</h3>
+          <div class="score"><span>{{ 'Stage 2 confidence' if two_stage else 'Model confidence' }}</span><strong>{{ ui.count_pct(result.final.confidence) }}</strong></div>
+          {{ ui.confidence_bar(result.final.confidence) }}
+        </article>
+      </div>
+    </section>
+
+    {# 5. scores and metadata #}
+    <div class="result-columns section">
+      <section class="card" data-reveal>
+        <div class="card-title-row">
+          <h2 style="font-size:1.25rem">{{ 'Specialist class scores' if two_stage else 'Class scores' }}</h2>
+          <span class="pill pill-neutral">Softmax output</span>
+        </div>
+        <ul class="score-list">
+          {% for name, value in result.class_probabilities | dictsort(by='value', reverse=true) %}
+          <li{% if name == result.final.internal_class %} class="is-top"{% endif %}>
+            <span>{{ labels.get(name, name) }}</span>
+            {{ ui.confidence_bar(value) }}
+            <strong>{{ value | pct }}</strong>
+          </li>
+          {% endfor %}
+        </ul>
+      </section>
+
+      <section class="card" data-reveal style="--d:1">
+        <h2 style="font-size:1.125rem">Analysis details</h2>
+        <dl class="kv">
+          <div><dt>Analysis status</dt><dd>Complete</dd></div>
+          <div><dt>Strategy</dt><dd>{{ result.deployment_mode | mode_label }} ({{ 'active' if is_active else 'integrated alternative' }})</dd></div>
+          <div><dt>Model architecture</dt><dd>{{ result.architecture }}</dd></div>
+          <div><dt>Processing time</dt><dd>{{ '%.2f' | format(result.latency_ms) }} ms</dd></div>
+          <div><dt>Uploaded image</dt><dd>{{ record.input_width }} &times; {{ record.input_height }} px, {{ record.input_format }}</dd></div>
+          <div><dt>File size</dt><dd>{{ '%.1f' | format(record.file_size_bytes / 1024) }} KB</dd></div>
+          <div><dt>Model input</dt><dd>{{ result.model_input_size | join(' &times; ' | safe) }} px RGB</dd></div>
+          <div><dt>Timestamp</dt><dd>{{ record.created_at | timestamp }}</dd></div>
+          <div><dt>Request ID</dt><dd class="request-id">{{ record.request_id }}</dd></div>
+        </dl>
+      </section>
+    </div>
+
+    {# AI explanation of the SAVED result: generated automatically once, then reused; never reruns the model. #}
+    {% if ai_features.explanations or record.explanation %}
+    {% set explanation_fields = [('summary', 'Summary'), ('condition_information', 'About this category'),
+                                 ('confidence_explanation', 'What the confidence means'), ('limitations', 'Limitations'),
+                                 ('safety_message', 'Safety')] %}
+    {% set explanation_intro = 'What this result means, in plain language. It uses only the stored prediction and approved project information, does not see your image, and does not change the predicted class or model confidence.' %}
+    {% set explanation_note = 'AI-generated educational explanation. The trained model prediction above is the screening result; this text is not a diagnosis.' %}
+    {% include 'partials/ai_explanation_card.html' %}
+    {% endif %}
+
+    <div class="btn-row" style="margin-top:32px" data-reveal>
+      <a class="btn btn-primary btn-lg" href="{{ url_for('screening.screening') }}">{{ ui.icon('upload', 18) }}Screen Another Image</a>
+      <a class="btn btn-lg" data-pdf data-filename="screening_report_{{ record.request_id }}.pdf"
+         href="{{ url_for('screening.pdf', request_id=record.request_id) }}">{{ ui.icon('download', 18, 'icon-drop') }}<span data-label>Download PDF</span></a>
+    </div>
+    <p id="download-status" class="download-status" aria-live="polite"></p>
+  {% elif no_condition %}
+    {# The image check found skin but no affected area, so the six-class model was not run. #}
+    <section class="card card-dark result-hero stage-in" style="--d:0" aria-labelledby="final-class">
+      <div class="result-visual">
+        <div class="scan-view">
+          {% if has_image %}
+            <img src="{{ url_for('screening.result_image', request_id=record.request_id) }}" alt="The image submitted for this screening">
+            <div class="scan-beam"></div>
+          {% else %}
+            <div class="no-image">{{ ui.icon('lock', 28) }}<span>The image is no longer held in memory.<br>Uploaded images are never stored.</span></div>
+          {% endif %}
+          {{ ui.scan_corners() }}
+        </div>
+      </div>
+      <div class="result-main">
+        <div class="badges stage-in" style="--d:2"><span class="pill pill-success">No Condition Found</span><span class="pill pill-ghost">AI Image Check</span></div>
+        <p class="eyebrow stage-in" style="--d:3">Screening result</p>
+        <h2 id="final-class" class="result-class stage-in" style="--d:3">Skin Appears Normal</h2>
+        <p class="method stage-in" style="--d:3">No burn, wound or supported skin condition was found in this photograph. No treatment appears to be needed based on this image.</p>
+        <p class="method stage-in" style="--d:4">If you notice symptoms such as pain, itching, swelling or spreading redness, please consult a healthcare professional.</p>
+      </div>
+    </section>
+    {% if ai_features.explanations or record.explanation %}
+    {% set explanation_fields = [('summary', 'Summary'), ('what_this_means', 'What this means'), ('treatment', 'Treatment'),
+                                 ('skin_care_tips', 'Everyday skin care'), ('when_to_seek_care', 'When to see a professional')] %}
+    {% set explanation_intro = 'What this result means, in plain language, with general skin-care information.' %}
+    {% set explanation_note = 'AI-generated educational information based on the image check result. The ' ~ (runtime.supported_classes | length) ~ '-class trained model was not run because no affected area was found.' %}
+    {% include 'partials/ai_explanation_card.html' %}
+    {% endif %}
+    <div class="btn-row" style="margin-top:32px" data-reveal>
+      <a class="btn btn-primary btn-lg" href="{{ url_for('screening.screening') }}">{{ ui.icon('upload', 18) }}Screen Another Image</a>
+    </div>
+  {% else %}
+    <section class="card stage-in">
+      <div class="notice notice-error">
+        {{ ui.icon('alert', 20) }}
+        <div><h3>{{ record.error_code | replace('_', ' ') | title }}</h3><p>{{ record.error_message }}</p></div>
+      </div>
+      <dl class="kv" style="margin-top:20px">
+        <div><dt>Request ID</dt><dd class="request-id">{{ record.request_id }}</dd></div>
+        <div><dt>Timestamp</dt><dd>{{ record.created_at | timestamp }}</dd></div>
+        {% if record.deployment_mode %}<div><dt>Strategy requested</dt><dd>{{ record.deployment_mode | mode_label }}</dd></div>{% endif %}
+        {% if record.input_format %}<div><dt>Uploaded image</dt><dd>{{ record.input_width }} &times; {{ record.input_height }} px, {{ record.input_format }}</dd></div>{% endif %}
+      </dl>
+      <p class="fine-print" style="margin-top:16px">No classification was produced for this attempt.{% if record.ai_check_status in ('irrelevant', 'poor_quality', 'uncertain', 'no_clear_screening_target', 'unavailable') %} The optional image suitability check stopped it before the trained model ran; this is an image-suitability outcome, not a medical finding.{% endif %}</p>
+    </section>
+    <div class="btn-row" style="margin-top:24px">
+      <a class="btn btn-primary btn-lg" href="{{ url_for('screening.screening') }}">{{ ui.icon('upload', 18) }}Try Another Image</a>
+    </div>
+  {% endif %}
+
+    <aside class="notice section" style="margin-top:40px" data-reveal>
+      {{ ui.icon('info', 20) }}
+      <div>
+        <h3>Important Information</h3>
+        <p>{{ disclaimer }}</p>
+        <p>Reopening this report or downloading its PDF uses the saved record and does not rerun the model.</p>
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}

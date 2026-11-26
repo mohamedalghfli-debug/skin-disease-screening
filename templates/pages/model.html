@@ -1,0 +1,196 @@
+{% extends 'base.html' %}
+{% block content %}
+{% set rt = runtime_info %}
+{% set active = rt.strategies | selectattr('role', 'equalto', 'active') | first %}
+{% set alternative = rt.strategies | selectattr('role', 'equalto', 'available') | first %}
+{{ ui.page_header('Model development & evaluation', 'Model & Evaluation',
+   'Both integrated inference strategies, why one is the active default, and the research evaluation behind them. Every value on this page is read from the deployment bundle.') }}
+
+<div class="page-body">
+  <div class="container">
+
+    {# ================= A. RUNTIME STRATEGIES (metadata.json) ================= #}
+    <div class="divider-label" style="margin-top:0"><span>A &middot; Runtime strategies</span></div>
+
+    {% if rt.strategies %}
+    <div class="strategy-compare">
+      {% for s in rt.strategies %}
+      <article class="card card-hover strategy-card{{ ' is-active' if s.role == 'active' }}" data-reveal style="--d: {{ loop.index0 }}">
+        <div class="card-title-row" style="margin:0">
+          {% if s.role == 'active' %}<span class="pill pill-success"><span class="dot"></span>Active Strategy</span>
+          {% else %}<span class="pill pill-cyan"><span class="dot"></span>Integrated / Available</span>{% endif %}
+          <span class="pill {{ 'pill-success' if s.status == 'ready' else 'pill-warning' }}">{{ 'Models loaded' if s.status == 'ready' else s.status | replace('_', ' ') | title }}</span>
+        </div>
+        <h3>{{ s.label }}</h3>
+        <p>{% if s.mode == 'flat' %}One network predicts all {{ s.models[0].classes | length }} classes directly.{% else %}Stage 1 routes each image to a burn or skin specialist; only that specialist runs.{% endif %}</p>
+        <ul class="arch-chain">
+          {% for m in s.models %}<li>{{ m.architecture }}</li>{% if not loop.last %}<li class="sep">{{ ui.icon('arrow-right', 14) }}</li>{% endif %}{% endfor %}
+        </ul>
+        {% if s.accuracy is not none or s.macro_f1 is not none %}
+        <dl class="stats" style="margin-top:10px">
+          {% if s.accuracy is not none %}<div><dt>Test accuracy</dt><dd>{{ ui.count_pct(s.accuracy) }}</dd></div>{% endif %}
+          {% if s.macro_f1 is not none %}<div><dt>Macro F1</dt><dd>{{ ui.count_pct(s.macro_f1) }}</dd></div>{% endif %}
+        </dl>
+        {% else %}
+        <p class="fine-print">No strategy-level test metrics are recorded in the deployment metadata.</p>
+        {% endif %}
+        <ul class="components">
+          {% for m in s.models %}
+          <li><span>{{ m.role_label }} &middot; {{ m.architecture }}</span>{% if m.test_accuracy is not none %}<strong>{{ m.test_accuracy | pct }} accuracy</strong>{% else %}<span class="muted">{{ m.classes | length }} classes</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </article>
+      {% endfor %}
+    </div>
+
+    {% set compared = rt.strategies | selectattr('macro_f1') | list %}
+    {% if compared | length == 2 and active %}
+    <section class="card section" data-reveal style="margin-top:20px">
+      <div class="grid grid-2" style="gap:36px; align-items:center">
+        <div>
+          <p class="eyebrow">Strategy selection</p>
+          <h2 style="font-size:1.375rem">Why {{ active.label | lower }} is the active strategy</h2>
+          <p>The research notebook compared both strategies on the same test set and selected the default by <strong>macro F1</strong>, not by accuracy alone (cell 147).</p>
+          {% if alternative and alternative.accuracy is not none and active.accuracy is not none and alternative.accuracy > active.accuracy and alternative.macro_f1 < active.macro_f1 %}
+          <p>The {{ alternative.label | lower }} reaches a higher accuracy ({{ alternative.accuracy | pct }} vs {{ active.accuracy | pct }}) but a lower macro F1 ({{ alternative.macro_f1 | pct }} vs {{ active.macro_f1 | pct }}). Accuracy is dominated by the large burn classes; macro F1 weights all {{ rt.supported_classes | length }} classes equally, which matters with this strongly imbalanced dataset.</p>
+          {% else %}
+          <p>Macro F1 weights all {{ rt.supported_classes | length }} classes equally, so small classes count as much as large ones. This matters with an imbalanced dataset.</p>
+          {% endif %}
+          <p class="fine-print" style="margin:0">Both strategies remain fully integrated: the alternative can be selected on the screening page.</p>
+        </div>
+        <div class="metric-bars">
+          {% for metric, title in [('macro_f1', 'Macro F1'), ('accuracy', 'Test accuracy')] %}
+          <p class="eyebrow" style="margin:{{ '0' if loop.first else '10px' }} 0 -4px">{{ title }}</p>
+          {% for s in rt.strategies if s[metric] is not none %}
+          <div class="metric-bar-row{{ ' is-alt' if s.role != 'active' }}">
+            <span>{{ s.label }}</span>
+            <div class="bar" data-animate><span style="--value: {{ '%.2f' | format(s[metric] * 100) }}%"></span></div>
+            <strong>{{ s[metric] | pct }}</strong>
+          </div>
+          {% endfor %}
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="card section" data-reveal style="margin-top:20px">
+      <div class="card-title-row"><h3>Output class order</h3><span class="pill pill-neutral">Model output index</span></div>
+      {% for s in rt.strategies %}
+        {% set outer_first = loop.first %}
+        {% for m in s.models %}
+        <p class="fine-print" style="margin:{{ '0' if outer_first and loop.first else '16px' }} 0 8px">{{ s.label }} &middot; {{ m.role_label }}</p>
+        <ol class="class-order">
+          {% for c in m.classes %}<li><span class="idx">{{ loop.index0 }}</span><span>{{ m.labels[loop.index0] }}<code>{{ c }}</code></span></li>{% endfor %}
+        </ol>
+        {% endfor %}
+      {% endfor %}
+    </section>
+    <p class="source">Source: <code>deployment_bundle/metadata.json</code> &middot; Input {{ rt.input_size | join(' &times; ' | safe) }} RGB. Metrics absent from the metadata are not shown.</p>
+    {% else %}
+    <div class="notice notice-warning">{{ ui.icon('alert', 20) }}<div><h3>Deployment metadata unavailable</h3><p>The runtime deployment could not be read, so no deployment information is shown.</p></div></div>
+    {% endif %}
+
+    {# ================= B. RESEARCH EVALUATION (notebook tables) ================= #}
+    <div class="divider-label"><span>B &middot; Research evaluation</span></div>
+
+    {% if research.models %}
+    {% set best = research.models[0] %}
+    <div class="grid grid-2">
+      <article class="card card-dark" data-reveal>
+        <p class="eyebrow">Best completed six-class model</p>
+        <h3 style="font-size:1.875rem">{{ best.name }}</h3>
+        <dl class="stats" style="margin-top:14px">
+          <div><dt>Test accuracy</dt><dd>{{ ui.count_pct(best.accuracy) }}</dd></div>
+          <div><dt>Macro F1</dt><dd>{{ ui.count_pct(best.macro_f1) }}</dd></div>
+          <div><dt>Balanced accuracy</dt><dd>{{ ui.count_pct(best.balanced_accuracy) }}</dd></div>
+        </dl>
+      </article>
+      <article class="card card-hover" data-reveal style="--d:1">
+        <span class="card-icon">{{ ui.icon('chart', 22) }}</span>
+        <h3>How the models were compared</h3>
+        <p>Candidate backbones were screened, and the top {{ research.models | length }} were fully trained and evaluated on a held-out test set. Ranking uses macro F1, which weights every class equally regardless of how many images it has.</p>
+      </article>
+    </div>
+
+    <section class="section">
+      <div class="section-head" data-reveal><div><h2>Completed model comparison</h2><p>Test-set results for the fully trained six-class models.</p></div></div>
+      <div class="table-wrap" data-reveal>
+        <table>
+          <thead><tr><th>Model</th><th class="num">Test accuracy</th><th class="num">Macro F1</th><th class="num">Balanced accuracy</th><th class="num">Latency (notebook)</th></tr></thead>
+          <tbody>
+            {% for row in research.models %}
+            <tr{% if loop.first %} class="is-highlight"{% endif %}>
+              <td><strong>{{ row.name }}</strong></td>
+              <td class="num">{{ row.accuracy | pct }}</td>
+              <td class="num">{{ row.macro_f1 | pct }}</td>
+              <td class="num">{{ row.balanced_accuracy | pct }}</td>
+              <td class="num">{{ '%.1f' | format(row.latency_ms) }} ms</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="card metric-bars" data-reveal style="margin-top:16px">
+        {% for row in research.models %}
+        <div class="metric-bar-row{{ ' is-alt' if not loop.first }}"><span>{{ row.name }} &middot; Macro F1</span>
+          <div class="bar" data-animate><span style="--value: {{ '%.2f' | format(row.macro_f1 * 100) }}%"></span></div><strong>{{ row.macro_f1 | pct }}</strong></div>
+        {% endfor %}
+      </div>
+      <p class="source">Source: <code>tables/table_model_comparison.csv</code>, exported by the Advanced Pipeline notebook. Latency was measured in the training environment, not on this server.</p>
+    </section>
+    {% endif %}
+
+    {% if research.per_class %}
+    <section class="section">
+      <div class="section-head" data-reveal><div><h2>Per-class performance</h2><p>Classification report of the selected six-class model on the test set.</p></div></div>
+      <div class="table-wrap" data-reveal>
+        <table>
+          <thead><tr><th>Class</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">F1</th><th class="num">Test images</th></tr></thead>
+          <tbody>
+            {% for row in research.per_class %}
+            <tr><td><strong>{{ row.label }}</strong></td><td class="num">{{ row.precision | pct }}</td><td class="num">{{ row.recall | pct }}</td><td class="num">{{ row.f1 | pct }}</td><td class="num">{{ '{:,}'.format(row.support) }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="source">Source: <code>tables/table_classification_report.csv</code>.</p>
+    </section>
+    {% endif %}
+
+    {% if research.dataset %}
+    <section class="section">
+      <div class="section-head" data-reveal><div><h2>Dataset</h2><p>Images per class after duplicate removal, split into training, validation and test sets.</p></div></div>
+      <div class="table-wrap" data-reveal>
+        <table>
+          <thead><tr><th>Class</th><th class="num">Train</th><th class="num">Valid</th><th class="num">Test</th><th class="num">Total</th></tr></thead>
+          <tbody>
+            {% for row in research.dataset %}
+            <tr><td>{{ row.label }}</td><td class="num">{{ '{:,}'.format(row.train) }}</td><td class="num">{{ '{:,}'.format(row.valid) }}</td><td class="num">{{ '{:,}'.format(row.test) }}</td><td class="num">{{ '{:,}'.format(row.total) }}</td></tr>
+            {% endfor %}
+            {% if research.dataset_total %}{% set t = research.dataset_total %}
+            <tr class="is-total"><td>Total</td><td class="num">{{ '{:,}'.format(t.train) }}</td><td class="num">{{ '{:,}'.format(t.valid) }}</td><td class="num">{{ '{:,}'.format(t.test) }}</td><td class="num">{{ '{:,}'.format(t.total) }}</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+      <p class="source">Source: <code>tables/table_dataset_distribution.csv</code>.</p>
+    </section>
+    {% endif %}
+
+    {% for name, caption in figures.items() %}
+    <section class="section">
+      <div class="section-head" data-reveal><div><h2>Confusion matrix</h2><p>Where the selected model's test-set predictions agree and disagree with the true class.</p></div></div>
+      <figure class="figure card" data-reveal>
+        <a href="{{ url_for('main.research_figure', name=name) }}" target="_blank" rel="noopener"><img src="{{ url_for('main.research_figure', name=name) }}" alt="{{ caption }}" width="3099" height="1491"></a>
+        <figcaption>{{ caption }}. Source: <code>figures/{{ name }}</code>.</figcaption>
+      </figure>
+    </section>
+    {% endfor %}
+
+    {% if not research.models and not research.per_class %}
+    <div class="notice">{{ ui.icon('info', 20) }}<div><p>Research evaluation tables are not available in the deployment bundle.</p></div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
